@@ -1,0 +1,797 @@
+import { useState } from "react";
+
+const TAX_RATE = 0.0975;
+
+function getDaysUntilDec31(fromDate) {
+const base = fromDate ? new Date(fromDate + "T00:00:00") : new Date();
+const dec31 = new Date(base.getFullYear(), 11, 31);
+const diff = Math.ceil((dec31 - base) / (1000 * 60 * 60 * 24)) + 1;
+return diff < 0 ? 0 : diff;
+}
+
+function fmt(n) {
+return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
+}
+
+const TIERS = {
+current: {
+label: "Social Ease",
+tag: "CURRENT",
+privateLesson: { price: 122, unit: "50 min session" },
+groupClass: { price: 40, unit: "class" },
+membership: {
+label: "3-Month Limited Membership",
+base: 341.69,
+description: "3-month limited membership",
+perDay: false,
+remainingPayments: 3,
+},
+},
+bronze: {
+label: "Bronze Level",
+tag: "COMING SOON",
+privateLesson: { price: 140, unit: "50 min session" },
+groupClass: { price: 40, unit: "class" },
+membership: {
+label: "Charter Membership",
+base: 4.68,
+description: "per day — purchase date through Dec 31",
+perDay: true,
+remainingPayments: 10,
+},
+},
+};
+
+function Stepper({ value, onChange, min = 0 }) {
+return (
+<div className="stepper">
+<button onClick={() => onChange(Math.max(min, value - 1))}>−</button>
+<span>{value}</span>
+<button onClick={() => onChange(value + 1)}>+</button>
+</div>
+);
+}
+
+function PaymentPlans({ total, remainingPayments, isBronze }) {
+if (total <= 0) return null;
+const pif = Math.round(total * 0.9);
+const BRONZE_A_PAYMENT = 794.09;
+const BRONZE_B_PAYMENT = 1154.09;
+const aPaymentRaw = isBronze ? BRONZE_A_PAYMENT : 300;
+const aDown = Math.round((total - aPaymentRaw * remainingPayments) * 100) / 100;
+const aPayment = aPaymentRaw;
+const bPaymentRaw = isBronze ? BRONZE_B_PAYMENT : 400;
+const bDown = Math.round((total - bPaymentRaw * remainingPayments) * 100) / 100;
+const bPayment = bPaymentRaw;
+
+return (
+<div className="payment-plans">
+<div className="plans-title">Payment Options</div>
+
+<div className="plan-block pif">
+<div className="plan-header">
+<span className="plan-name">Paid in Full</span>
+</div>
+<div className="plan-row"><span>Original</span><span className="strikethrough">{fmt(total)}</span></div>
+<div className="plan-row highlight"><span>You Pay</span><span className="pif-amount">{fmt(pif)}</span></div>
+<div className="plan-savings">You save {fmt(Math.round((total - pif) * 100) / 100)}</div>
+</div>
+
+<div className="plan-block">
+<div className="plan-header">
+<span className="plan-name">Plan A</span>
+<span className="plan-count">{remainingPayments} payments</span>
+</div>
+<div className="plan-row"><span>Down Payment</span><span className="plan-amount">{fmt(aDown)}</span></div>
+<div className="plan-row"><span>Then {remainingPayments}×</span><span className="plan-amount">{fmt(aPayment)}/mo</span></div>
+<div className="plan-total-line"><span>Total</span><span>{fmt(total)}</span></div>
+</div>
+
+<div className="plan-block">
+<div className="plan-header">
+<span className="plan-name">Plan B</span>
+<span className="plan-count">{remainingPayments} payments</span>
+</div>
+<div className="plan-row"><span>Down Payment</span><span className="plan-amount">{fmt(bDown)}</span></div>
+<div className="plan-row"><span>Then {remainingPayments}×</span><span className="plan-amount">{fmt(bPayment)}/mo</span></div>
+<div className="plan-total-line"><span>Total</span><span>{fmt(total)}</span></div>
+</div>
+</div>
+);
+}
+
+function TierCard({ tierKey, tier }) {
+const isBronze = tierKey === "bronze";
+const [lessonQty, setLessonQty] = useState(0);
+const [groupQty, setGroupQty] = useState(0);
+const [includeMembership, setIncludeMembership] = useState(false);
+const [purchaseDate, setPurchaseDate] = useState(() => new Date().toISOString().split("T")[0]);
+
+const mem = tier.membership;
+const days = mem.perDay ? getDaysUntilDec31(purchaseDate) : 1;
+const memSubtotal = mem.perDay ? mem.base * days : mem.base;
+const memTax = memSubtotal * TAX_RATE;
+const memTotal = memSubtotal + memTax;
+
+const lessonSubtotal = tier.privateLesson.price * lessonQty;
+const groupSubtotal = tier.groupClass.price * groupQty;
+const grandTotal = lessonSubtotal + groupSubtotal + (includeMembership ? memTotal : 0);
+const hasAnything = grandTotal > 0;
+
+const applyPreset = (lessons, groups, membership) => {
+setLessonQty(lessons);
+setGroupQty(groups);
+setIncludeMembership(membership);
+};
+
+return (
+<div className={`tier-card ${isBronze ? "bronze" : "current"}`}>
+<div className="tier-header">
+<div className="tier-tag">{tier.tag}</div>
+<h2>{tier.label}</h2>
+</div>
+
+<div className="preset-row">
+<div className="preset-label">Quick Package</div>
+<div className="preset-buttons">
+{!isBronze && (
+<button className="preset-btn standard" onClick={() => applyPreset(10, 10, true)}>
+Standard
+</button>
+)}
+{isBronze && (
+<>
+<button className="preset-btn preliminary" onClick={() => applyPreset(30, 30, false)}>
+Preliminary
+</button>
+<button className="preset-btn intermediate" onClick={() => applyPreset(60, 20, false)}>
+Intermediate
+</button>
+<button className="preset-btn senior" onClick={() => applyPreset(80, 20, false)}>
+Senior
+</button>
+<button className="preset-btn platinum" onClick={() => applyPreset(100, 0, false)}>
+Platinum
+</button>
+</>
+)}
+</div>
+</div>
+
+<div className="services">
+<div className="service-row">
+<div className="service-info">
+<div className="svc-name">Private Lessons</div>
+<div className="svc-rate">{fmt(tier.privateLesson.price)} <span>/ {tier.privateLesson.unit}</span></div>
+<div className="svc-note">No tax</div>
+</div>
+<div className="service-right">
+<Stepper value={lessonQty} onChange={setLessonQty} min={0} />
+{lessonQty > 0 && <div className="svc-subtotal">{fmt(lessonSubtotal)}</div>}
+</div>
+</div>
+
+<div className="service-row">
+<div className="service-info">
+<div className="svc-name">Group Classes</div>
+<div className="svc-rate">{fmt(tier.groupClass.price)} <span>/ {tier.groupClass.unit}</span></div>
+<div className="svc-note">No tax</div>
+</div>
+<div className="service-right">
+<Stepper value={groupQty} onChange={setGroupQty} min={0} />
+{groupQty > 0 && <div className="svc-subtotal">{fmt(groupSubtotal)}</div>}
+</div>
+</div>
+
+<div className={`service-row membership-row ${includeMembership ? "mem-active" : ""}`}>
+<div className="service-info">
+<div className="svc-name">{mem.label}</div>
+<div className="svc-rate">
+{mem.perDay ? <>{fmt(mem.base)} <span>/ day</span></> : <>{fmt(mem.base)}</>}
+</div>
+<div className="svc-note">+ TN tax 9.75%</div>
+</div>
+<div className="service-right">
+<button
+className={`mem-toggle ${includeMembership ? "on" : "off"}`}
+onClick={() => setIncludeMembership(!includeMembership)}
+>
+{includeMembership ? "Included" : "Add"}
+</button>
+{includeMembership && <div className="svc-subtotal">{fmt(memTotal)}</div>}
+</div>
+</div>
+
+{includeMembership && mem.perDay && (
+<div className="date-row">
+<label>Purchase Date</label>
+<input
+type="date"
+value={purchaseDate}
+onChange={(e) => setPurchaseDate(e.target.value)}
+/>
+<span className="days-badge">{days} days</span>
+</div>
+)}
+
+{includeMembership && (
+<div className="mem-breakdown">
+<div className="mb-line"><span>{mem.perDay ? `${fmt(mem.base)} × ${days} days` : "Membership"}</span><span>{fmt(memSubtotal)}</span></div>
+<div className="mb-line"><span>TN Tax (9.75%)</span><span>{fmt(memTax)}</span></div>
+<div className="mb-line mem-total-line"><span>Membership Total</span><span>{fmt(memTotal)}</span></div>
+</div>
+)}
+</div>
+
+{hasAnything && (
+<div className="order-summary">
+<div className="summary-title">Order Summary</div>
+{lessonQty > 0 && (
+<div className="sum-line">
+<span>Private Lessons ({lessonQty}×)</span><span>{fmt(lessonSubtotal)}</span>
+</div>
+)}
+{groupQty > 0 && (
+<div className="sum-line">
+<span>Group Classes ({groupQty}×)</span><span>{fmt(groupSubtotal)}</span>
+</div>
+)}
+{includeMembership && (
+<div className="sum-line">
+<span>{mem.label}</span><span>{fmt(memTotal)}</span>
+</div>
+)}
+<div className="sum-line grand">
+<span>Grand Total</span><span>{fmt(grandTotal)}</span>
+</div>
+</div>
+)}
+
+{hasAnything && (
+<div className="plans-wrap">
+<PaymentPlans
+total={grandTotal}
+remainingPayments={mem.remainingPayments}
+isBronze={isBronze}
+/>
+</div>
+)}
+
+{!hasAnything && (
+<div className="empty-state">Add services above to see pricing &amp; payment options</div>
+)}
+</div>
+);
+}
+
+export default function App() {
+return (
+<div className="app">
+<style>{`
+@import url('https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=DM+Sans:wght@300;400;500&display=swap');
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+--cobalt: #0d3280;
+--cobalt-mid: #1547b8;
+--cobalt-dark: #081e55;
+--cobalt-deeper: #060f30;
+--baby-blue: #7db8f7;
+--baby-blue-dim: rgba(125,184,247,0.18);
+--baby-blue-border: rgba(125,184,247,0.35);
+--white: #ffffff;
+--white-90: rgba(255,255,255,0.90);
+--white-70: rgba(255,255,255,0.70);
+--white-45: rgba(255,255,255,0.45);
+--white-20: rgba(255,255,255,0.20);
+--white-10: rgba(255,255,255,0.10);
+--white-06: rgba(255,255,255,0.06);
+--gold: #c9a84c;
+--gold-light: #e8c97a;
+--gold-dim: rgba(201,168,76,0.18);
+--gold-border: rgba(201,168,76,0.45);
+}
+
+body {
+background: var(--cobalt-dark);
+font-family: 'DM Sans', sans-serif;
+}
+
+.app {
+min-height: 100vh;
+background: var(--cobalt-dark);
+background-image:
+radial-gradient(ellipse at 15% 10%, rgba(21,71,184,0.55) 0%, transparent 50%),
+radial-gradient(ellipse at 85% 85%, rgba(13,50,128,0.65) 0%, transparent 50%),
+radial-gradient(ellipse at 50% 50%, rgba(6,15,48,0.4) 0%, transparent 70%);
+padding: 0 0 60px;
+}
+
+/* ── Hero ── */
+.hero {
+text-align: center;
+padding: 56px 24px 38px;
+border-bottom: 1px solid var(--baby-blue-border);
+margin-bottom: 36px;
+position: relative;
+}
+.hero::after {
+content: '';
+position: absolute;
+bottom: -1px; left: 50%;
+transform: translateX(-50%);
+width: 120px; height: 2px;
+background: linear-gradient(90deg, transparent, var(--gold), transparent);
+}
+.hero-eyebrow {
+font-size: 11px;
+font-weight: 500;
+letter-spacing: 0.28em;
+text-transform: uppercase;
+color: var(--gold);
+margin-bottom: 14px;
+}
+.hero h1 {
+font-family: 'Playfair Display', serif;
+font-size: clamp(28px, 5vw, 48px);
+font-weight: 900;
+color: var(--white);
+line-height: 1.1;
+margin-bottom: 10px;
+}
+.hero h1 em {
+font-style: italic;
+color: var(--baby-blue);
+}
+.hero-sub {
+font-size: 13px;
+color: var(--white-70);
+font-weight: 300;
+letter-spacing: 0.04em;
+}
+.divider {
+width: 44px; height: 2px;
+background: linear-gradient(90deg, transparent, var(--gold), transparent);
+margin: 18px auto 0;
+}
+
+/* ── Cards grid ── */
+.cards {
+display: grid;
+grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+gap: 24px;
+max-width: 880px;
+margin: 0 auto;
+padding: 0 20px;
+}
+
+/* ── Card ── */
+.tier-card {
+border-radius: 18px;
+overflow: hidden;
+background: rgba(13,50,128,0.55);
+border: 1px solid var(--baby-blue-border);
+box-shadow:
+0 8px 32px rgba(6,15,48,0.5),
+0 1px 0 rgba(125,184,247,0.15) inset;
+backdrop-filter: blur(8px);
+}
+.tier-card.bronze {
+background: rgba(21,71,184,0.4);
+border-color: rgba(201,168,76,0.4);
+box-shadow:
+0 8px 32px rgba(6,15,48,0.5),
+0 1px 0 rgba(201,168,76,0.2) inset;
+}
+
+/* ── Card header ── */
+.tier-header {
+padding: 26px 26px 18px;
+border-bottom: 1px solid var(--white-10);
+background: var(--white-06);
+}
+.tier-tag {
+display: inline-block;
+font-size: 10px;
+font-weight: 500;
+letter-spacing: 0.22em;
+text-transform: uppercase;
+background: var(--gold-dim);
+color: var(--gold-light);
+border: 1px solid var(--gold-border);
+border-radius: 4px;
+padding: 3px 9px;
+margin-bottom: 10px;
+}
+.bronze .tier-tag {
+background: var(--baby-blue-dim);
+color: var(--baby-blue);
+border-color: var(--baby-blue-border);
+}
+.tier-header h2 {
+font-family: 'Playfair Display', serif;
+font-size: 22px;
+font-weight: 700;
+color: var(--white);
+}
+
+/* ── Services ── */
+.services { padding: 0 0 4px; }
+.service-row {
+display: flex;
+align-items: flex-start;
+justify-content: space-between;
+padding: 16px 26px;
+border-bottom: 1px solid var(--white-10);
+gap: 12px;
+}
+.service-row.mem-active { background: rgba(125,184,247,0.07); }
+
+.svc-name {
+font-size: 14px;
+font-weight: 500;
+color: var(--white-90);
+margin-bottom: 3px;
+}
+.svc-rate {
+font-family: 'Playfair Display', serif;
+font-size: 18px;
+font-weight: 700;
+color: var(--gold-light);
+line-height: 1;
+margin-bottom: 3px;
+}
+.svc-rate span {
+font-family: 'DM Sans', sans-serif;
+font-size: 12px;
+font-weight: 400;
+color: var(--white-45);
+}
+.svc-note {
+font-size: 10px;
+color: var(--white-45);
+letter-spacing: 0.06em;
+text-transform: uppercase;
+}
+.service-right {
+display: flex;
+flex-direction: column;
+align-items: flex-end;
+gap: 6px;
+flex-shrink: 0;
+}
+.svc-subtotal {
+font-family: 'Playfair Display', serif;
+font-size: 15px;
+color: var(--white);
+font-weight: 700;
+}
+
+/* ── Stepper ── */
+.stepper {
+display: flex;
+align-items: center;
+background: var(--white-06);
+border: 1px solid var(--baby-blue-border);
+border-radius: 9px;
+overflow: hidden;
+}
+.stepper button {
+width: 32px; height: 32px;
+background: transparent;
+border: none;
+color: var(--baby-blue);
+font-size: 18px;
+cursor: pointer;
+transition: background 0.14s;
+display: flex;
+align-items: center;
+justify-content: center;
+}
+.stepper button:hover { background: var(--baby-blue-dim); }
+.stepper span {
+min-width: 36px;
+text-align: center;
+font-size: 15px;
+font-weight: 500;
+color: var(--white);
+border-left: 1px solid var(--white-20);
+border-right: 1px solid var(--white-20);
+padding: 6px 0;
+}
+
+/* ── Membership toggle ── */
+.mem-toggle {
+padding: 7px 16px;
+border-radius: 8px;
+font-size: 12px;
+font-weight: 500;
+letter-spacing: 0.06em;
+cursor: pointer;
+transition: all 0.18s;
+border: 1px solid;
+}
+.mem-toggle.off {
+background: transparent;
+border-color: var(--white-20);
+color: var(--white-70);
+}
+.mem-toggle.off:hover {
+border-color: var(--baby-blue);
+color: var(--baby-blue);
+}
+.mem-toggle.on {
+background: var(--gold-dim);
+border-color: var(--gold-border);
+color: var(--gold-light);
+}
+
+/* ── Date row ── */
+.date-row {
+display: flex;
+align-items: center;
+gap: 10px;
+padding: 10px 26px 14px;
+flex-wrap: wrap;
+}
+.date-row label {
+font-size: 11px;
+color: var(--white-45);
+text-transform: uppercase;
+letter-spacing: 0.06em;
+}
+.date-row input[type="date"] {
+background: var(--white-06);
+border: 1px solid var(--baby-blue-border);
+border-radius: 8px;
+color: var(--white-90);
+padding: 7px 11px;
+font-family: 'DM Sans', sans-serif;
+font-size: 13px;
+color-scheme: dark;
+flex: 1;
+min-width: 140px;
+}
+.days-badge {
+background: var(--baby-blue-dim);
+border: 1px solid var(--baby-blue-border);
+color: var(--baby-blue);
+border-radius: 6px;
+padding: 4px 9px;
+font-size: 11px;
+font-weight: 500;
+white-space: nowrap;
+}
+
+/* ── Membership breakdown ── */
+.mem-breakdown {
+margin: 0 26px 12px;
+background: var(--white-06);
+border: 1px solid var(--white-10);
+border-radius: 10px;
+overflow: hidden;
+}
+.mb-line {
+display: flex;
+justify-content: space-between;
+padding: 8px 14px;
+font-size: 12px;
+color: var(--white-70);
+border-bottom: 1px solid var(--white-10);
+}
+.mb-line:last-child { border-bottom: none; }
+.mem-total-line {
+font-weight: 600;
+color: var(--white-90);
+background: var(--white-06);
+}
+
+/* ── Order Summary ── */
+.order-summary {
+margin: 8px 26px 0;
+background: var(--white-06);
+border: 1px solid var(--baby-blue-border);
+border-radius: 12px;
+overflow: hidden;
+}
+.summary-title {
+font-size: 10px;
+font-weight: 500;
+letter-spacing: 0.18em;
+text-transform: uppercase;
+color: var(--white-45);
+padding: 10px 16px 8px;
+border-bottom: 1px solid var(--white-10);
+}
+.sum-line {
+display: flex;
+justify-content: space-between;
+padding: 8px 16px;
+font-size: 13px;
+color: var(--white-70);
+border-bottom: 1px solid var(--white-10);
+}
+.sum-line:last-child { border-bottom: none; }
+.sum-line.grand {
+background: linear-gradient(90deg, rgba(125,184,247,0.08), rgba(201,168,76,0.08));
+font-weight: 700;
+color: var(--white);
+border-top: 1px solid var(--gold-border);
+}
+.sum-line.grand span:last-child {
+font-family: 'Playfair Display', serif;
+font-size: 18px;
+color: var(--gold-light);
+}
+
+/* ── Payment Plans ── */
+.plans-wrap { padding: 16px 26px 26px; }
+.plans-title {
+font-size: 10px;
+font-weight: 500;
+letter-spacing: 0.18em;
+text-transform: uppercase;
+color: var(--white-45);
+margin-bottom: 10px;
+padding-bottom: 8px;
+border-bottom: 1px solid var(--white-10);
+}
+.plan-block {
+background: var(--white-06);
+border: 1px solid var(--white-10);
+border-radius: 11px;
+padding: 12px 14px;
+margin-bottom: 9px;
+}
+.plan-block:last-child { margin-bottom: 0; }
+.plan-block.pif {
+border-color: var(--gold-border);
+background: var(--gold-dim);
+}
+.plan-header {
+display: flex;
+justify-content: space-between;
+align-items: center;
+margin-bottom: 8px;
+}
+.plan-name { font-size: 13px; font-weight: 500; color: var(--white-90); }
+.plan-count { font-size: 11px; color: var(--white-45); }
+.plan-row {
+display: flex;
+justify-content: space-between;
+font-size: 12px;
+color: var(--white-70);
+margin-bottom: 4px;
+}
+.plan-amount { color: var(--white-90); font-weight: 500; }
+.pif-amount {
+color: var(--gold-light);
+font-family: 'Playfair Display', serif;
+font-size: 16px;
+font-weight: 700;
+}
+.strikethrough { text-decoration: line-through; opacity: 0.45; font-size: 12px; }
+.plan-savings { font-size: 11px; color: var(--gold); margin-top: 4px; text-align: right; }
+.plan-total-line {
+display: flex;
+justify-content: space-between;
+font-size: 11px;
+color: var(--white-45);
+margin-top: 6px;
+padding-top: 6px;
+border-top: 1px solid var(--white-10);
+}
+
+/* ── Preset Buttons ── */
+.preset-row {
+display: flex;
+align-items: center;
+gap: 12px;
+padding: 14px 26px;
+border-bottom: 1px solid var(--white-10);
+background: var(--white-06);
+flex-wrap: wrap;
+}
+.preset-label {
+font-size: 10px;
+font-weight: 500;
+letter-spacing: 0.18em;
+text-transform: uppercase;
+color: var(--white-45);
+flex-shrink: 0;
+}
+.preset-buttons {
+display: flex;
+gap: 8px;
+flex-wrap: wrap;
+}
+.preset-btn {
+padding: 7px 18px;
+border-radius: 8px;
+font-size: 12px;
+font-weight: 500;
+letter-spacing: 0.08em;
+cursor: pointer;
+transition: all 0.18s;
+border: 1px solid;
+font-family: 'DM Sans', sans-serif;
+}
+.preset-btn.standard {
+background: var(--gold-dim);
+border-color: var(--gold-border);
+color: var(--gold-light);
+}
+.preset-btn.standard:hover {
+background: rgba(201,168,76,0.3);
+border-color: var(--gold-light);
+}
+.preset-btn.preliminary {
+background: var(--baby-blue-dim);
+border-color: var(--baby-blue-border);
+color: var(--baby-blue);
+}
+.preset-btn.preliminary:hover {
+background: rgba(125,184,247,0.3);
+border-color: var(--baby-blue);
+}
+.preset-btn.intermediate {
+background: var(--gold-dim);
+border-color: var(--gold-border);
+color: var(--gold-light);
+}
+.preset-btn.senior {
+background: rgba(180,130,220,0.15);
+border-color: rgba(180,130,220,0.45);
+color: #d4a8f0;
+}
+.preset-btn.senior:hover {
+background: rgba(180,130,220,0.28);
+border-color: #d4a8f0;
+}
+.preset-btn.platinum {
+background: rgba(220,220,235,0.12);
+border-color: rgba(210,210,230,0.45);
+color: #e8e8f5;
+}
+.preset-btn.platinum:hover {
+background: rgba(220,220,235,0.24);
+border-color: #e8e8f5;
+}
+
+/* ── Empty state ── */
+.empty-state {
+text-align: center;
+padding: 28px 26px 32px;
+font-size: 13px;
+color: var(--white-45);
+font-style: italic;
+}
+
+/* ── Footnote ── */
+.footnote {
+text-align: center;
+font-size: 11px;
+color: var(--white-45);
+margin-top: 40px;
+letter-spacing: 0.05em;
+}
+`}</style>
+
+<div className="hero">
+<div className="hero-eyebrow">NDC Ballroom</div>
+<h1>Rate <em>Calculator</em></h1>
+<p className="hero-sub">Build your package · review totals · choose a payment plan</p>
+<div className="divider" />
+</div>
+
+<div className="cards">
+{Object.entries(TIERS).map(([key, tier]) => (
+<TierCard key={key} tierKey={key} tier={tier} />
+))}
+</div>
+
+<p className="footnote">TN state tax (9.75%) applied to memberships only · Lessons &amp; classes are tax-free</p>
+</div>
+);
+}
